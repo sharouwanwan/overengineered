@@ -12,6 +12,7 @@ function load(file, modules, globals = {}) {
 		...globals,
 	};
 	vm.runInNewContext(
+		"Array.prototype.clear = function() { this.length = 0; }; Array.prototype.isEmpty = function() { return !this.length; };" +
 		"Array.prototype.remove = function(i) { return this.splice(i, 1)[0]; }; String.prototype.sub = function(start, end) { return this.slice(start - 1, end); };\n" +
 			ts.transpileModule(fs.readFileSync(file, "utf8").replaceAll(".size()", ".length"), {
 				compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -691,9 +692,7 @@ radialCandidates=[{Parent:{Name:'Blocks'},PrimaryPart:{Parent:{},Position:new Ra
 radialLogic.change({maxDistance:1000});radialScan();radialLogic.tick();assert.equal(radialOutput.X,300);
 radialLogic.change({maxDistance:660});radialLogic.tick();assert.equal(radialOutput.X,300);
 radialLogic.change({maxDistance:1000});radialLogic.change({selection:'farthest'});radialScan();radialLogic.tick();assert.equal(radialOutput.X,450);
-const {NumericalFilter}=load('src/shared/blockLogic/NumericalFilter.ts',{}, {math:{abs:Math.abs,huge:Infinity,exp:Math.exp}});
-const f=new NumericalFilter();assert.equal(f.step(5,1,.1,false).low,5);assert.equal(f.step(5,1,.1,false).high,0);const filtered=f.step(10,1,.1,false);assert.ok(filtered.low>5&&filtered.low<10);assert.equal(filtered.low+filtered.high,10);assert.equal(f.step(10,1,.1,true).high,0);
-console.log('Radar range feedback, farthest selection and numerical filter checks passed.');
+console.log('Radar range feedback and farthest selection checks passed.');
 
 require("./pvp-regression-tests.js");
 
@@ -732,29 +731,4 @@ console.log('TNT moving-assembly compensation, foreign-assembly isolation and su
 const {sweptImpact}=load('src/shared/blockLogic/SweptImpact.ts',{}, {math:{abs:Math.abs,min:Math.min,max:Math.max}});
 assert.equal(sweptImpact(new RadialVector(-1000,0,0),new RadialVector(1000,0,0),new RadialVector(2,2,2)),0.499);
 assert.equal(sweptImpact(new RadialVector(-1000,3,0),new RadialVector(1000,3,0),new RadialVector(2,2,2)),undefined);
-const numericMatrix=load('src/shared/blockLogic/Matrix3.ts',{}, {Vector3:RadialVector}).Matrix3;
-class NumericStub {
- constructor(){this.output={result:{set:(type,value)=>{this.result={type,value};}}};} onAlwaysInputs(fn){this.step=fn;} onDisable(){}
-}
-for(const name of ['NumericalFilterBlock','DeltaValueBlock']) {
- const mod=load('src/shared/blocks/blocks/'+name+'.ts',{
- 'shared/blockLogic/BlockLogic':{BlockLogic:NumericStub},
- 'shared/blockLogic/BlockLogicTypes':{inferEnumLogicType:v=>v},
- 'shared/blockLogic/Matrix3':{Matrix3:numericMatrix},
- 'shared/blockLogic/NumericalFilter':{NumericalFilter},
- 'shared/blocks/BlockCreation':{BlockCreation:{defaults:{},Model:{fAutoCreated(){}},Categories:{}}}
- },{Vector3:RadialVector,typeIs:(v,t)=>t==='number'?typeof v==='number':v instanceof RadialVector,math:{abs:Math.abs,huge:Infinity}});
- const logic=new mod[name].logic.ctor({});
- const values={value:0,valueType:'number',reset:false,tickBased:true,timeConstant:2,mode:'low'};
- logic.step(values,{dt:.01}); logic.step({...values,value:10},{dt:.2});
- assert.ok(Math.abs(logic.result.value-(name==='DeltaValueBlock'?10:10*(1-Math.exp(-.5))))<1e-9);
- logic.step({...values,value:10},{dt:.01}); if(name==='DeltaValueBlock')assert.equal(logic.result.value,0);
- const m={...numericMatrix.zero,m11:2,m22:4};
- logic.step({...values,value:m,valueType:'matrix3'},{dt:.1});
- assert.equal(logic.result.type,'matrix3');assert.equal(logic.result.value.m11,name==='DeltaValueBlock'?0:2);
- logic.step({...values,value:{...m,m11:8},valueType:'matrix3'},{dt:.1});
- assert.ok(logic.result.value.m11>0);
- logic.step({...values,value:m,valueType:'matrix3',reset:true},{dt:.1});
- assert.equal(logic.result.value.m11,name==='DeltaValueBlock'?0:2);
-}
-console.log('Relative high-speed sweeps, matrix filter/delta, tick timing and reset passed.');
+require("./timing-regression-tests.js")(load, RadialVector);

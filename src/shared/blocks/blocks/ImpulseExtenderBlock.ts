@@ -25,7 +25,7 @@ const definition = {
 		},
 		tickBased: {
 			displayName: "Delaying in ticks",
-			tooltip: "Controls whether the duration is measued in ticks (true) or seconds (false)",
+			tooltip: "Measure impulse length in logic ticks when checked, or seconds when unchecked.",
 			types: {
 				bool: {
 					config: true,
@@ -47,21 +47,26 @@ class Logic extends InstanceBlockLogic<typeof definition> {
 	constructor(block: InstanceBlockLogicArgs) {
 		super(definition, block);
 
-		let lenLeft = 0;
-		let goalTime = DateTime.now().UnixTimestampMillis / 1000;
+		let remaining = 0;
+		let inTicks = false;
 		const len = this.initializeInputCache("length");
 		const state = this.initializeInputCache("input");
 		const tickBased = this.initializeInputCache("tickBased");
 
-		this.onTicc(() => {
+		this.onTicc(({ dt }) => {
 			if (state.tryGet()) {
-				lenLeft = math.max(1, len.tryGet() ?? 0);
-				if (!tickBased.get()) {
-					goalTime = DateTime.now().UnixTimestampMillis / 1000 + len.get();
-				}
+				const length = len.tryGet() ?? 0;
+				inTicks = tickBased.tryGet() ?? true;
+				remaining = length > 0 && length < math.huge ? length : 0;
+				// The triggering tick is the first tick of the pulse.
+				this.output.result.set("bool", true);
+				return;
 			}
-			const aboveTime = goalTime - DateTime.now().UnixTimestampMillis / 1000 > 0;
-			this.output.result.set("bool", --lenLeft > 0 || aboveTime);
+			if (remaining > 0) remaining -= inTicks ? 1 : dt > 0 && dt < math.huge ? dt : 0;
+			this.output.result.set("bool", remaining > 1e-9);
+		});
+		this.onDisable(() => {
+			remaining = 0;
 		});
 	}
 }

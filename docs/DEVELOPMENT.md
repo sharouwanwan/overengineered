@@ -24,7 +24,8 @@ TNT uses its original Explode, Explosion radius, Explosion pressure, Flammable a
 ## Logic conventions
 
 - Matrix3 is a distinct row-major 3x3 type. Matrix x Vector multiplies a column vector. Input/display syntax: [[1,0,0],[0,1,0],[0,0,1]]. Singular inverse returns zero with Valid=false.
-- Numerical Filter supports Number and Vector3, Low-pass/High-pass, seconds-based time constant and Reset. No separate derivative block.
+- Numerical Filter and Delta Value support Number, Vector3 and Matrix3. Both update every logic tick. “Delaying in ticks” changes the time unit from seconds to ticks. Reset seeds the current input.
+- Numerical Filter uses exponential smoothing for low-pass and the remaining signal for high-pass. Delta Value defaults to change per second or per tick. A positive Window returns the total change since the most recent sample at or before the cutoff. Fractional ticks round down with a minimum of one tick. Up to 1,024 prior samples are retained while Window is positive. Longer lookbacks use the oldest available sample.
 - Memory's default seeds the value and is used by Reset. Changing Default alone does not overwrite a stored value. Reset takes precedence over Set.
 - Radial Detection Diameter is twice reach. For radius feedback, wire 2 * (Offset magnitude + margin). Section Max Distance measures cone-axis length. Any returns a valid contact without distance ranking; Nearest/Farthest rank by distance. Scenery is excluded.
 - Disable Hold Lost Target when using zero Offset to switch a mux back to full search range. Holding intentionally preserves a nonzero last position. Both radars use mathematical volume tests over build/player contacts, not touch sensors. Visible outlines redraw on changed frames; network field updates remain limited to 10 Hz.

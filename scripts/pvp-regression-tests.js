@@ -100,14 +100,23 @@ console.log("Matrix arithmetic, inverse, readable formatting and strict nested-r
 const { NumericalFilter } = load("src/shared/blockLogic/NumericalFilter.ts", {}, { math });
 const filter1 = new NumericalFilter(),
 	filter2 = new NumericalFilter();
-filter1.step(0, 1, 0, true);
-filter2.step(0, 1, 0, true);
-const once = filter1.step(10, 1, 1, false);
+function sample(filter, input, dt, reset = false) {
+	filter.beginSample(1, dt, reset);
+	return { low: filter.component(input, 0, false), high: filter.component(input, 1, true) };
+}
+sample(filter1, 0, 0, true);
+sample(filter2, 0, 0, true);
+const once = sample(filter1, 10, 1);
 let repeated;
-for (let i = 0; i < 100; i++) repeated = filter2.step(10, 1, 0.01, false);
+for (let i = 0; i < 100; i++) repeated = sample(filter2, 10, 0.01);
 assert.ok(Math.abs(once.low - repeated.low) < 1e-10);
 assert.equal(once.low + once.high, 10);
-assert.ok(Number.isFinite(filter1.step(NaN, 1, 0.1, false).low));
+assert.equal(sample(filter1, NaN, 0.1).low, once.low);
+assert.equal(sample(filter1, Infinity, 0.1, true).low, 0);
+assert.equal(sample(filter1, 5, 0.1).low, 5);
+assert.equal(sample(filter1, 10, 0.1, true).high, 0);
+sample(filter1, -Number.MAX_VALUE, 1, true);
+assert.ok(Number.isFinite(sample(filter1, Number.MAX_VALUE, 1).low));
 console.log("Filter timestep invariance and invalid-signal containment passed.");
 class InstanceMock {
 	constructor(kind) {

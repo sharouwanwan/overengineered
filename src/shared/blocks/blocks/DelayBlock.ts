@@ -29,7 +29,7 @@ const definition = {
 		},
 		tickBased: {
 			displayName: "Delaying in ticks",
-			tooltip: "Controls whether the duration is measued in ticks (true) or seconds (false)",
+			tooltip: "Measure Duration in logic ticks when checked, or seconds when unchecked.",
 			types: BlockConfigDefinitions.bool,
 			connectorHidden: true,
 		},
@@ -65,37 +65,27 @@ class Logic extends BlockLogic<typeof definition> {
 
 		this.on(({ value, valueType, valueChanged, duration, tickBased, waitDelay }) => {
 			// should delay only when the value is changed
-			if (!valueChanged) return;
+			if (!valueChanged || !(math.abs(duration) < math.huge)) return;
 			if (waitDelay && !this.tickWaits.isEmpty()) return;
 
 			this.tickWaits.push({ left: duration, value, valueType, tickBased });
 		});
 
-		const toRemove: Wait[] = [];
 		this.onTicc(({ dt }) => {
+			// Compact pending waits in order. Removing each expired entry individually
+			// repeatedly shifted the rest of the queue when many expired together.
+			const elapsed = dt > 0 && dt < math.huge ? dt : 0;
+			let pending = 0;
 			for (const wait of this.tickWaits) {
+				if (!wait.tickBased) wait.left -= elapsed;
 				if (wait.left <= 0) {
-					toRemove.push(wait);
 					this.output.result.set(wait.valueType, wait.value);
-					continue;
-				}
-
-				if (wait.tickBased) {
-					wait.left--;
 				} else {
-					wait.left -= dt;
-
-					if (wait.left <= 0) {
-						toRemove.push(wait);
-						this.output.result.set(wait.valueType, wait.value);
-					}
+					if (wait.tickBased) wait.left--;
+					this.tickWaits[pending++] = wait;
 				}
 			}
-
-			for (const wait of toRemove) {
-				this.tickWaits.remove(this.tickWaits.indexOf(wait));
-			}
-			toRemove.clear();
+			while (this.tickWaits.size() > pending) this.tickWaits.pop();
 		});
 	}
 

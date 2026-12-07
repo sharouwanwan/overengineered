@@ -29,7 +29,7 @@ const definition = {
 		},
 		tickBased: {
 			displayName: "Delaying in ticks",
-			tooltip: "Controls whether the duration is measued in ticks (true) or seconds (false)",
+			tooltip: "Measure Duration in logic ticks when checked, or seconds when unchecked.",
 			types: BlockConfigDefinitions.bool,
 			connectorHidden: true,
 		},
@@ -57,34 +57,24 @@ class Logic extends BlockLogic<typeof definition> {
 	constructor(block: BlockLogicArgs) {
 		super(definition, block);
 
-		this.on(({ value, valueType, valueChanged, duration, tickBased }) => {
-			if (!valueChanged) return;
-			if (this.wait) return;
-
-			this.wait = { left: duration, value, valueType, tickBased };
-			this.output.result.set(valueType, value);
-		});
-
+		// Expire the old value before accepting a change on the same tick.
 		this.onTicc(({ dt }) => {
 			const wait = this.wait;
 			if (!wait) return;
-
-			if (wait.left <= 0) {
+			wait.left -= wait.tickBased ? 1 : dt > 0 && dt < math.huge ? dt : 0;
+			if (wait.left <= 1e-9) {
 				this.wait = undefined;
 				this.output.result.unset();
-				return;
 			}
-
-			if (wait.tickBased) {
-				wait.left--;
-			} else {
-				wait.left -= dt;
-
-				if (wait.left <= 0) {
-					this.wait = undefined;
-					this.output.result.unset();
-				}
-			}
+		});
+		this.on(({ value, valueType, valueChanged, duration, tickBased }) => {
+			if (!valueChanged || this.wait || !(duration > 0 && duration < math.huge)) return;
+			this.wait = { left: duration, value, valueType, tickBased };
+			this.output.result.set(valueType, value);
+		});
+		this.onDisable(() => {
+			this.wait = undefined;
+			this.output.result.unset();
 		});
 	}
 
@@ -101,7 +91,7 @@ export const ValueExtenderBlock = {
 	...BlockCreation.defaults,
 	id: "valueextender",
 	displayName: "Value Extender",
-	description: "Sustains values for configured duration when input changes, then returns availater",
+	description: "Hold a changed value for the configured duration, then clear the output.",
 	search: {
 		partialAliases: ["wait"],
 	},
